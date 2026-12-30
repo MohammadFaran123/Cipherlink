@@ -73,3 +73,28 @@ def generate_message(
         ciphertext=encrypted_data[:-TAG_SIZE],
         tag=encrypted_data[-TAG_SIZE:],
     )
+
+
+
+
+
+def decrypt_message(
+    key: bytes,
+    envelope: EncryptionEnvelope,
+    sender_id: str,
+    sequence_number: int,
+) -> str:
+    """Authenticate and decrypt a CipherLink message."""
+
+    aad = serialize_aad(sender_id, sequence_number)
+
+    encrypted_data = envelope.ciphertext + envelope.tag
+
+    plaintext = AESGCM(key).decrypt(
+        envelope.nonce,
+        encrypted_data,
+        aad
+    )
+
+    return plaintext.decode("utf-8")
+
