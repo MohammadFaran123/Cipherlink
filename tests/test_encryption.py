@@ -1,79 +1,184 @@
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+from dataclasses import replace
+
+import pytest
+from cryptography.exceptions import InvalidTag
 
 from crypto.encryption import (
     generate_key,
+    generate_nonce,
     generate_message,
-    serialize_aad
+    decrypt_message,
+    serialize_aad,
+    KEY_SIZE,
+    NONCE_SIZE,
+    TAG_SIZE,
 )
 
 
-def test_encryption_round_trip():
-
-    # 1. Generate encryption key
+def test_key_generation():
     key = generate_key()
 
-    # 2. Original message
+    assert isinstance(key, bytes)
+    assert len(key) == KEY_SIZE
+
+
+def test_nonce_generation():
+    nonce = generate_nonce()
+
+    assert isinstance(nonce, bytes)
+    assert len(nonce) == NONCE_SIZE
+
+
+def test_encryption_round_trip():
+    key = generate_key()
     plaintext = "Hello Bob"
 
-    # 3. Encrypt
-    result = generate_message(
+    envelope = generate_message(
         plaintext,
         key,
         "Alice",
         15
     )
 
-    # 4. Reconstruct ciphertext + tag
-    encrypted_data = result.ciphertext + result.tag
-
-    # 5. Reconstruct exactly the same AAD
-    aad = serialize_aad("Alice", 15)
-
-    # 6. Decrypt using library API
-    aes = AESGCM(key)
-
-    decrypted_bytes = aes.decrypt(
-        result.nonce,
-        encrypted_data,
-        aad
+    recovered_message = decrypt_message(
+        key,
+        envelope,
+        "Alice",
+        15
     )
 
-    # 7. Convert bytes back to string
-    recovered_message = decrypted_bytes.decode("utf-8")
-
-    # 8. Verify
     assert recovered_message == plaintext
 
 
 def test_encryption_envelope_fields():
-
     key = generate_key()
 
-    result = generate_message(
+    envelope = generate_message(
         "Hello Bob",
         key,
         "Alice",
         15
     )
 
-    assert isinstance(result.nonce, bytes)
-    assert isinstance(result.ciphertext, bytes)
-    assert isinstance(result.tag, bytes)
+    assert isinstance(envelope.nonce, bytes)
+    assert isinstance(envelope.ciphertext, bytes)
+    assert isinstance(envelope.tag, bytes)
 
-    assert len(result.nonce) == 12
-    assert len(result.tag) == 16
+    assert len(envelope.nonce) == NONCE_SIZE
+    assert len(envelope.tag) == TAG_SIZE
 
 
 def test_nonce_changes_between_encryptions():
-
     key = generate_key()
 
-    result1 = generate_message(
+    envelope1 = generate_message(
         "Hello Bob", key, "Alice", 15
     )
 
-    result2 = generate_message(
+    envelope2 = generate_message(
         "Hello Bob", key, "Alice", 15
     )
 
-    assert result1.nonce != result2.nonce
+    assert envelope1.nonce != envelope2.nonce
+
+
+def test_wrong_key_rejected():
+    key = generate_key()
+    wrong_key = generate_key()
+
+    envelope = generate_message(
+        "Hello Bob", key, "Alice", 15
+    )
+
+    with pytest.raises(InvalidTag):
+        decrypt_message(
+            wrong_key,
+            envelope,
+            "Alice",
+            15
+        )
+
+
+def test_ciphertext_tampering_rejected():
+    key = generate_key()
+
+    envelope = generate_message(
+        "Hello Bob", key, "Alice", 15
+    )
+
+    modified_ciphertext = (
+        bytes([envelope.ciphertext[0] ^ 1])
+        + envelope.ciphertext[1:]
+    )
+
+    tampered_envelope = replace(
+        envelope,
+        ciphertext=modified_ciphertext
+    )
+
+    with pytest.raises(InvalidTag):
+        decrypt_message(
+            key,
+            tampered_envelope,
+            "Alice",
+            15
+        )
+
+
+def test_authentication_tag_tampering_rejected():
+    key = generate_key()
+
+    envelope = generate_message(
+        "Hello Bob", key, "Alice", 15
+    )
+
+    modified_tag = (
+        bytes([envelope.tag[0] ^ 1])
+        + envelope.tag[1:]
+    )
+
+    tampered_envelope = replace(
+        envelope,
+        tag=modified_tag
+    )
+
+    with pytest.raises(InvalidTag):
+        decrypt_message(
+            key,
+            tampered_envelope,
+            "Alice",
+            15
+        )
+
+
+def test_wrong_sender_id_rejected():
+    key = generate_key()
+
+    envelope = generate_message(
+        "Hello Bob", key, "Alice", 15
+    )
+
+    with pytest.raises(InvalidTag):
+        decrypt_message(
+            key,
+            envelope,
+            "Mallory",
+            15
+        )
+
+
+def test_wrong_sequence_number_rejected():
+    key = generate_key()
+
+    envelope = generate_message(
+        "Hello Bob", key, "Alice", 15
+    )
+
+    with pytest.raises(InvalidTag):
+        decrypt_message(
+            key,
+            envelope,
+            "Alice",
+            16
+        )
