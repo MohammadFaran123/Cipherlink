@@ -75,9 +75,6 @@ def generate_message(
     )
 
 
-
-
-
 def decrypt_message(
     key: bytes,
     envelope: EncryptionEnvelope,
@@ -86,10 +83,39 @@ def decrypt_message(
 ) -> str:
     """Authenticate and decrypt a CipherLink message."""
 
+    # 1. Validate AES-256 key
+    if not isinstance(key, bytes) or len(key) != KEY_SIZE:
+        raise ValueError("Invalid AES-256 key")
+
+    # 2. Validate envelope structure
+    if not isinstance(envelope, EncryptionEnvelope):
+        raise TypeError("Invalid encryption envelope")
+
+    # 3. Validate nonce
+    if not isinstance(envelope.nonce, bytes):
+        raise TypeError("Nonce must be bytes")
+
+    if len(envelope.nonce) != NONCE_SIZE:
+        raise ValueError("Invalid nonce length")
+
+    # 4. Validate ciphertext
+    if not isinstance(envelope.ciphertext, bytes):
+        raise TypeError("Ciphertext must be bytes")
+
+    # 5. Validate authentication tag
+    if not isinstance(envelope.tag, bytes):
+        raise TypeError("Authentication tag must be bytes")
+
+    if len(envelope.tag) != TAG_SIZE:
+        raise ValueError("Invalid authentication tag length")
+
+    # 6. Reconstruct authenticated metadata
     aad = serialize_aad(sender_id, sequence_number)
 
+    # 7. Reconstruct AES-GCM encrypted payload
     encrypted_data = envelope.ciphertext + envelope.tag
 
+    # 8. Authenticate and decrypt
     plaintext = AESGCM(key).decrypt(
         envelope.nonce,
         encrypted_data,
@@ -97,4 +123,3 @@ def decrypt_message(
     )
 
     return plaintext.decode("utf-8")
-

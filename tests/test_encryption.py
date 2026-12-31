@@ -182,3 +182,154 @@ def test_wrong_sequence_number_rejected():
             "Alice",
             16
         )
+
+
+def test_decryption_rejects_invalid_key_length():
+    envelope = generate_message(
+        "Hello Bob", generate_key(), "Alice", 15
+    )
+
+    with pytest.raises(ValueError):
+        decrypt_message(
+            b"short", envelope, "Alice", 15
+        )
+
+
+def test_decryption_rejects_invalid_nonce_length():
+    key = generate_key()
+
+    envelope = generate_message(
+        "Hello Bob", key, "Alice", 15
+    )
+
+    malformed = replace(
+        envelope,
+        nonce=b"short"
+    )
+
+    with pytest.raises(ValueError):
+        decrypt_message(
+            key, malformed, "Alice", 15
+        )
+
+
+def test_decryption_rejects_invalid_tag_length():
+    key = generate_key()
+
+    envelope = generate_message(
+        "Hello Bob", key, "Alice", 15
+    )
+
+    malformed = replace(
+        envelope,
+        tag=b"short"
+    )
+
+    with pytest.raises(ValueError):
+        decrypt_message(
+            key, malformed, "Alice", 15
+        )
+
+
+def test_decryption_rejects_invalid_envelope():
+    key = generate_key()
+
+    with pytest.raises(TypeError):
+        decrypt_message(
+            key, "not an envelope", "Alice", 15
+        )
+
+
+def test_decryption_rejects_non_bytes_ciphertext():
+    key = generate_key()
+
+    envelope = generate_message(
+        "Hello Bob", key, "Alice", 15
+    )
+
+    malformed = replace(
+        envelope,
+        ciphertext="not bytes"
+    )
+
+    with pytest.raises(TypeError):
+        decrypt_message(
+            key, malformed, "Alice", 15
+        )
+
+
+def test_decryption_rejects_modified_ciphertext():
+    key = generate_key()
+
+    envelope = generate_message(
+        "Transfer ₹5000 to Bob",
+        key,
+        "Alice",
+        20
+    )
+
+    modified_ciphertext = (
+        bytes([envelope.ciphertext[0] ^ 1])
+        + envelope.ciphertext[1:]
+    )
+
+    tampered_envelope = replace(
+        envelope,
+        ciphertext=modified_ciphertext
+    )
+
+    with pytest.raises(InvalidTag):
+        decrypt_message(
+            key,
+            tampered_envelope,
+            "Alice",
+            20
+        )
+
+
+def test_decryption_rejects_modified_ciphertext():
+    key = generate_key()
+
+    envelope = generate_message(
+        "Transfer ₹5000 to Bob",
+        key,
+        "Alice",
+        20
+    )
+
+    modified_ciphertext = (
+        bytes([envelope.ciphertext[0] ^ 1])
+        + envelope.ciphertext[1:]
+    )
+
+    tampered_envelope = replace(
+        envelope,
+        ciphertext=modified_ciphertext
+    )
+
+    with pytest.raises(InvalidTag):
+        decrypt_message(
+            key,
+            tampered_envelope,
+            "Alice",
+            20
+        )
+
+
+def test_decryption_rejects_modified_sender_metadata():
+    key = generate_key()
+
+    envelope = generate_message(
+        "Confidential message",
+        key,
+        "Alice",
+        20
+    )
+
+    with pytest.raises(InvalidTag):
+        decrypt_message(
+            key,
+            envelope,
+            "Mallory",
+            20
+        )
